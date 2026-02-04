@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Memory | 靜態媒體日誌</title>
+    <style>
+        /* --- Reset & Variables --- */
+        :root {
+            --bg-color: #f8f9fa;
+            --surface-color: #ffffff;
+            --text-primary: #1a1a1a;
+            --text-secondary: #8c8c8c;
+            --accent-color: #333333;
+            --accent-light: #e0e0e0;
+            --border-radius: 24px;
+            --shadow: 0 20px 40px -10px rgba(0,0,0,0.05);
+            --transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans TC", sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        /* --- Layout --- */
+        .container {
+            display: grid;
+            grid-template-columns: 360px 1fr;
+            width: 90vw;
+            height: 90vh;
+            max-width: 1400px;
+            background: var(--surface-color);
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+
+        /* --- Left Side: Calendar --- */
+        .sidebar {
+            padding: 40px;
+            border-right: 1px solid rgba(0,0,0,0.04);
+            display: flex;
+            flex-direction: column;
+            background: #fff;
+        }
+
+        .cal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+
+        .cal-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+        }
+
+        .nav-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 50%;
+            transition: var(--transition);
+            color: var(--text-primary);
+        }
+
+        .nav-btn:hover {
+            background-color: var(--bg-color);
+        }
+
+        .cal-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 8px;
+            text-align: center;
+        }
+
+        .weekday {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+            margin-bottom: 12px;
+        }
+
+        .day {
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+            cursor: pointer;
+            border-radius: 50%;
+            transition: var(--transition);
+            position: relative;
+        }
+
+        .day:hover:not(.empty) {
+            background-color: var(--bg-color);
+        }
+
+        .day.selected {
+            background-color: var(--text-primary);
+            color: white;
+            font-weight: 600;
+        }
+
+        .day.today::after {
+            content: '';
+            position: absolute;
+            bottom: 6px;
+            width: 4px;
+            height: 4px;
+            background-color: var(--accent-color);
+            border-radius: 50%;
+        }
+
+        .day.selected.today::after {
+            background-color: white;
+        }
+
+        .day.empty {
+            cursor: default;
+        }
+
+        /* --- Right Side: Display --- */
+        .display-area {
+            padding: 40px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            background-color: #fafafa;
+        }
+
+        .date-display {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            margin-bottom: 20px;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+
+        .media-container {
+            flex: 1;
+            position: relative;
+            border-radius: 16px;
+            overflow: hidden;
+            background-color: transparent; /* Changed from #eee to transparent for better fit with contain */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Image Styling */
+        #daily-image {
+            width: 100%;
+            height: 100%;
+            object-fit: contain; /* Changed from cover to contain to resize image to fit */
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        #daily-image.loaded {
+            opacity: 1;
+        }
+
+        /* Placeholder State */
+        .placeholder {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-secondary);
+            gap: 16px;
+        }
+        
+        .placeholder svg {
+            width: 48px;
+            height: 48px;
+            opacity: 0.2;
+        }
+
+        .placeholder span {
+            font-size: 0.9rem;
+            opacity: 0.5;
+            font-weight: 300;
+            letter-spacing: 0.1em;
+        }
+
+        /* Custom Audio Player */
+        .audio-player-wrapper {
+            margin-top: 24px;
+            background: white;
+            padding: 16px 24px;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+            transition: var(--transition);
+            opacity: 0;
+            transform: translateY(10px);
+            pointer-events: none; /* Disable interaction when hidden */
+        }
+
+        .audio-player-wrapper.active {
+            opacity: 1;
+            transform: translateY(0);
+            pointer-events: all;
+        }
+
+        .play-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: var(--text-primary);
+            color: white;
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.2s ease;
+        }
+
+        .play-btn:active {
+            transform: scale(0.95);
+        }
+
+        .progress-container {
+            flex: 1;
+            height: 4px;
+            background: #eee;
+            border-radius: 2px;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: var(--text-primary);
+            border-radius: 2px;
+            width: 0%;
+            position: relative;
+        }
+
+        .time-display {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            font-variant-numeric: tabular-nums;
+            width: 40px;
+            text-align: right;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .container {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto 1fr;
+                width: 100%;
+                height: 100%;
+                border-radius: 0;
+            }
+            .sidebar {
+                padding: 20px;
+                max-height: 400px;
+            }
+            .display-area {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- Left: Calendar -->
+    <div class="sidebar">
+        <div class="cal-header">
+            <button class="nav-btn" id="prev-month">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <div class="cal-title" id="current-month-year">May 2026</div>
+            <button class="nav-btn" id="next-month">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+            </button>
+        </div>
+        
+        <div class="cal-grid">
+            <div class="weekday">Sun</div>
+            <div class="weekday">Mon</div>
+            <div class="weekday">Tue</div>
+            <div class="weekday">Wed</div>
+            <div class="weekday">Thu</div>
+            <div class="weekday">Fri</div>
+            <div class="weekday">Sat</div>
+        </div>
+        <div class="cal-grid" id="days-grid">
+            <!-- Days generated by JS -->
+        </div>
+    </div>
+
+    <!-- Right: Display -->
+    <div class="display-area">
+        <div class="date-display" id="selected-date-display">2026-05-24</div>
+        
+        <div class="media-container">
+            <!-- Fallback Placeholder -->
+            <div class="placeholder" id="placeholder-ui">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <path d="M8 12h8"></path>
+                </svg>
+                <span>今日安靜</span>
+            </div>
+            
+            <!-- Image Element -->
+            <img id="daily-image" alt="Daily Memory" />
+        </div>
+
+        <!-- Custom Audio Player -->
+        <div class="audio-player-wrapper" id="audio-player-ui">
+            <audio id="daily-audio"></audio>
+            
+            <button class="play-btn" id="play-pause-btn">
+                <svg id="icon-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                <svg id="icon-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+            </button>
+            
+            <div class="progress-container" id="audio-progress-container">
+                <div class="progress-bar" id="audio-progress-bar"></div>
+            </div>
+            
+            <div class="time-display" id="audio-time">0:00</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    /**
+     * Core Configuration
+     */
+    const elements = {
+        daysGrid: document.getElementById('days-grid'),
+        monthLabel: document.getElementById('current-month-year'),
+        prevBtn: document.getElementById('prev-month'),
+        nextBtn: document.getElementById('next-month'),
+        dateDisplay: document.getElementById('selected-date-display'),
+        image: document.getElementById('daily-image'),
+        placeholder: document.getElementById('placeholder-ui'),
+        audioPlayer: document.getElementById('audio-player-ui'),
+        audio: document.getElementById('daily-audio'),
+        playBtn: document.getElementById('play-pause-btn'),
+        iconPlay: document.getElementById('icon-play'),
+        iconPause: document.getElementById('icon-pause'),
+        progressContainer: document.getElementById('audio-progress-container'),
+        progressBar: document.getElementById('audio-progress-bar'),
+        timeDisplay: document.getElementById('audio-time')
+    };
+
+    let currentDate = new Date();
+    let selectedDate = new Date();
+
+    /**
+     * 1. Core Logic: Date Formatting
+     * Returns format: YYYY-MM-DD (e.g., 2026-01-01)
+     */
+    function formatDateForFile(date) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
+
+    /**
+     * 2. UI Logic: Calendar Rendering
+     */
+    function renderCalendar(date) {
+        elements.daysGrid.innerHTML = '';
+        
+        const year = date.getFullYear();
+        const month = date.getMonth();
+        
+        // Update header
+        const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+        elements.monthLabel.textContent = `${monthNames[month]} ${year}`;
+
+        // Get first day of month and days in month
+        const firstDay = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+        // Empty slots for previous month
+        for (let i = 0; i < firstDay; i++) {
+            const emptyCell = document.createElement('div');
+            emptyCell.classList.add('day', 'empty');
+            elements.daysGrid.appendChild(emptyCell);
+        }
+
+        // Days
+        for (let i = 1; i <= daysInMonth; i++) {
+            const dayCell = document.createElement('div');
+            dayCell.textContent = i;
+            dayCell.classList.add('day');
+
+            const checkDate = new Date(year, month, i);
+            
+            // Check if Today
+            const today = new Date();
+            if (checkDate.toDateString() === today.toDateString()) {
+                dayCell.classList.add('today');
+            }
+
+            // Check if Selected
+            if (checkDate.toDateString() === selectedDate.toDateString()) {
+                dayCell.classList.add('selected');
+            }
+
+            dayCell.addEventListener('click', () => {
+                selectedDate = new Date(year, month, i);
+                renderCalendar(currentDate); // Re-render to update selection style
+                loadMedia(selectedDate);
+            });
+
+            elements.daysGrid.appendChild(dayCell);
+        }
+    }
+
+    /**
+     * 3. Media Loading Logic
+     */
+    function loadMedia(date) {
+        const dateStr = formatDateForFile(date);
+        
+        // Update Title
+        elements.dateDisplay.textContent = dateStr;
+
+        // Reset States
+        elements.image.classList.remove('loaded');
+        elements.image.style.display = 'none';
+        elements.placeholder.style.display = 'flex';
+        
+        elements.audioPlayer.classList.remove('active');
+        stopAudio();
+
+        // Construct Paths
+        const imgPath = `media/${dateStr}.jpg`;
+        const audioPath = `media/${dateStr}.mp3`;
+
+        // Load Image
+        elements.image.src = imgPath;
+        elements.image.onload = () => {
+            elements.image.style.display = 'block';
+            // Slight timeout to allow transition
+            requestAnimationFrame(() => elements.image.classList.add('loaded'));
+            elements.placeholder.style.display = 'none';
+        };
+        elements.image.onerror = () => {
+            // Error handling: Keep placeholder visible, hide image
+            elements.image.style.display = 'none';
+            elements.placeholder.style.display = 'flex';
+        };
+
+        // Load Audio
+        elements.audio.src = audioPath;
+        // Since Audio doesn't strictly "fail" until you try to play or check network state,
+        // we can try to listen to canplay or error.
+        // Simple approach: Check if it errors on load
+        elements.audio.oncanplay = () => {
+             elements.audioPlayer.classList.add('active');
+        };
+        elements.audio.onerror = () => {
+            elements.audioPlayer.classList.remove('active');
+        };
+        
+        // For browsers that don't preload, force a metadata check
+        elements.audio.load();
+    }
+
+    /**
+     * 4. Audio Player UI Logic
+     */
+    function togglePlay() {
+        if (elements.audio.paused) {
+            elements.audio.play();
+            elements.iconPlay.style.display = 'none';
+            elements.iconPause.style.display = 'block';
+        } else {
+            elements.audio.pause();
+            elements.iconPlay.style.display = 'block';
+            elements.iconPause.style.display = 'none';
+        }
+    }
+
+    function stopAudio() {
+        elements.audio.pause();
+        elements.audio.currentTime = 0;
+        elements.iconPlay.style.display = 'block';
+        elements.iconPause.style.display = 'none';
+        elements.progressBar.style.width = '0%';
+    }
+
+    function updateProgress() {
+        const { duration, currentTime } = elements.audio;
+        if(isNaN(duration)) return;
+        
+        const progressPercent = (currentTime / duration) * 100;
+        elements.progressBar.style.width = `${progressPercent}%`;
+        
+        // Format Time mm:ss
+        const mins = Math.floor(currentTime / 60);
+        const secs = Math.floor(currentTime % 60);
+        elements.timeDisplay.textContent = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+    }
+
+    function setProgress(e) {
+        const width = this.clientWidth;
+        const clickX = e.offsetX;
+        const duration = elements.audio.duration;
+        
+        if(!isNaN(duration)) {
+            elements.audio.currentTime = (clickX / width) * duration;
+        }
+    }
+
+    // Event Listeners for Audio
+    elements.playBtn.addEventListener('click', togglePlay);
+    elements.audio.addEventListener('timeupdate', updateProgress);
+    elements.audio.addEventListener('ended', stopAudio);
+    elements.progressContainer.addEventListener('click', setProgress);
+
+    // Navigation Listeners
+    elements.prevBtn.addEventListener('click', () => {
+        currentDate.setMonth(currentDate.getMonth() - 1);
+        renderCalendar(currentDate);
+    });
+
+    elements.nextBtn.addEventListener('click', () => {
+        currentDate.setMonth(currentDate.getMonth() + 1);
+        renderCalendar(currentDate);
+    });
+
+    // Initialize
+    renderCalendar(currentDate);
+    loadMedia(selectedDate);
+
+</script>
+
+</body>
+</html>
